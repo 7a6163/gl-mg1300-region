@@ -63,3 +63,7 @@ sh test-region.sh
 
 - 區碼位置來自 Vladimir Evgrafov 的 [A surprise CN region on my Mango 2](https://evgrafov.su/en/notes/gl-mg1300-cn-region/)
 - 完整的旅行路由器安全設定：[自己帶一台旅行路由器](https://blog.2ac.io/posts/gl-mg1300-travel-router/)
+
+## 授權
+
+[MIT](LICENSE)

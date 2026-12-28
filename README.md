@@ -63,3 +63,7 @@ sh test-region.sh
 
 - The offset was found by Vladimir Evgrafov: [A surprise CN region on my Mango 2](https://evgrafov.su/en/notes/gl-mg1300-cn-region/)
 - Full travel router hardening guide (Traditional Chinese): [自己帶一台旅行路由器](https://blog.2ac.io/posts/gl-mg1300-travel-router/)
+
+## License
+
+[MIT](LICENSE)
