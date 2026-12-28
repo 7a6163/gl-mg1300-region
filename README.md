@@ -1,6 +1,6 @@
 # gl-mg1300-region
 
-[繁體中文](README.zh-TW.md)
+[正體中文版](README.zh-TW.md)
 
 A small script that changes the region code on a GL.iNet GL-MG1300 (Mango 2). It rewrites the two letters at offset `0x4088` of the `factory` partition, for example from `CN` (mainland China version) to `US`. Other models use different offsets, so do not run it on them.
 
