@@ -1,46 +1,48 @@
 # gl-mg1300-region
 
-改 GL.iNet GL-MG1300（Mango 2）區碼的小腳本：改寫 `factory` 分割區 `0x4088` 的兩個字母，例如大陸版的 `CN` 改成 `US`。其他型號的位置不同，不能套用。
+[繁體中文](README.zh-TW.md)
+
+A small script that changes the region code on a GL.iNet GL-MG1300 (Mango 2). It rewrites the two letters at offset `0x4088` of the `factory` partition, for example from `CN` (mainland China version) to `US`. Other models use different offsets, so do not run it on them.
 
 > [!WARNING]
-> `factory` 分割區裡有這台機器獨有的出廠資料。寫錯或寫入時斷電，都可能弄壞它。GL.iNet 不提供改區，風險自負。
+> The `factory` partition holds data unique to your unit. A wrong write, or losing power during the write, can damage it. GL.iNet does not support changing the region. Use at your own risk.
 
 > [!IMPORTANT]
-> 目前在韌體 4.11.2 實機上只跑過試跑；寫入那一段是用假檔案測的，**還沒真的寫進快閃**。
+> On real hardware (firmware 4.11.2) only the dry run has been run. The write path has been tested against fake files only and **has never written to real flash**.
 
-## 它會檢查什麼
+## What it checks
 
-- 型號是 `glinet,gl-mg1300`，`factory` 是 64 KiB 的 `mtd2`
-- 韌體自己宣告的區碼位置是 `factory 0x4088`
-- 快閃上讀到的區碼跟系統回報的一樣
-- 寫進去的內容跟原本最多差兩個位元組
+- The board is `glinet,gl-mg1300` and `factory` is a 64 KiB `mtd2`
+- The firmware itself declares the country code at `factory 0x4088`
+- The code read from flash matches what the system reports
+- The new image differs from the original by no more than two bytes
 
-不加 `--write` 只試跑。寫入前備份到路由器的 `/root/factory-<原區碼>.bin`，寫完整區讀回比對。
+Without `--write` it only does a dry run. Before writing, it saves a backup to `/root/factory-<old code>.bin` on the router. After writing, it reads the whole partition back and compares.
 
-## 用法
+## Usage
 
-先在 `http://192.168.8.1` 設好管理密碼，再把 `factory` 備份到電腦。這個備份**不要上傳到任何地方**：
+Set an admin password at `http://192.168.8.1` first, then back up `factory` to your computer. **Never upload this backup anywhere**:
 
 ```sh
 ssh root@192.168.8.1 'dd if=/dev/mtd2 bs=65536 count=1 2>/dev/null' > factory-backup.bin
 ```
 
-傳腳本上去：
+Copy the script to the router:
 
 ```sh
 ssh root@192.168.8.1 'cat > /tmp/mg1300-region.sh' < mg1300-region.sh
 ```
 
-在路由器上：
+On the router:
 
 ```sh
-sh /tmp/mg1300-region.sh US           # 試跑，不寫入
-sh /tmp/mg1300-region.sh US --write   # 寫入，期間不要斷電
+sh /tmp/mg1300-region.sh US           # dry run, writes nothing
+sh /tmp/mg1300-region.sh US --write   # write; keep the power connected
 ```
 
-看到 `SUCCESS` 才 `reboot`。出現 `ERROR` 不要重開機，照訊息裡的還原指令處理。
+The script's messages are in Traditional Chinese. `reboot` only after you see `SUCCESS`, then check with `cat /proc/gl-hw-info/country_code`. If `ERROR` appears after writing has started, do not reboot; run the restore command shown in the message. An `ERROR` before that means nothing was changed.
 
-區碼不會帶動 Wi-Fi 國家碼，要另外改，各國規定不同：
+Changing the region does not change the Wi-Fi country code. Set it separately, to a value that is legal where you use the router:
 
 ```sh
 uci set wireless.radio0.country=US
@@ -49,15 +51,15 @@ uci commit wireless
 wifi reload
 ```
 
-## 測試
+## Tests
 
-在電腦上用假檔案測，不碰任何實機：
+Runs on your computer against fake files and touches no device:
 
 ```sh
 sh test-region.sh
 ```
 
-## 參考
+## Credits
 
-- 區碼位置來自 Vladimir Evgrafov 的 [A surprise CN region on my Mango 2](https://evgrafov.su/en/notes/gl-mg1300-cn-region/)
-- 完整的旅行路由器安全設定：[自己帶一台旅行路由器](https://blog.2ac.io/posts/gl-mg1300-travel-router/)
+- The offset was found by Vladimir Evgrafov: [A surprise CN region on my Mango 2](https://evgrafov.su/en/notes/gl-mg1300-cn-region/)
+- Full travel router hardening guide (Traditional Chinese): [自己帶一台旅行路由器](https://blog.2ac.io/posts/gl-mg1300-travel-router/)
