@@ -1,8 +1,11 @@
 #!/bin/sh
-# 用假的路由器檔案測 mg1300-region.sh，不碰任何實機。在電腦上執行：sh test-region.sh
+# Test mg1300-region.sh against fake router files; no device is touched.
+# Run on your computer: sh test-region.sh
 set -eu
-# 路由器上絕對不能跑：替換一旦失手，假資料會寫進真的 factory
-[ ! -e /proc/mtd ] || { echo "不要在路由器上跑這個測試" >&2; exit 1; }
+# Never run this on a router: if a path substitution failed, fake data would be
+# written to the real factory partition
+[ ! -e /etc/openwrt_release ] && [ ! -e /tmp/sysinfo/board_name ] ||
+    { echo "do not run this test on the router" >&2; exit 1; }
 here=$(cd "$(dirname "$0")" && pwd)
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
@@ -28,21 +31,21 @@ run() {
     sh "$T/under-test.sh" "$@" > "$T/out" 2>&1
 }
 fail() { echo "FAIL: $1"; cat "$T/out"; exit 1; }
-untouched() { cmp -s "$T/orig" "$T/mtd2" || fail "$1：factory 被改了"; }
-refused() { ! run "$2" --write || fail "$1：應該拒絕"; untouched "$1"; }
+untouched() { cmp -s "$T/orig" "$T/mtd2" || fail "$1: factory was modified"; }
+refused() { ! run "$2" --write || fail "$1: should have been refused"; untouched "$1"; }
 
-reset; run US || fail 試跑; untouched 試跑
-reset; run US --write || fail 寫入
-[ "$(cmp -l "$T/orig" "$T/mtd2" | awk '{printf "%s ", $1}')" = "16521 16522 " ] || fail 只改那兩個位元組
-[ "$(dd if="$T/mtd2" bs=1 skip=16520 count=2 2>/dev/null)" = US ] || fail 寫入的區碼
-cmp -s "$T/orig" "$T/root/factory-CN.bin" || fail 備份
-! run DE --write || fail 沒重開就再改
-reset; run CN --write || fail 相同區碼; untouched 相同區碼
-reset; refused 小寫 us
-reset; echo glinet,gl-mt3000 > "$T/sysinfo/board_name"; refused 型號不對 US
-reset; printf 'factory\0000x88\000' > "$dt"; refused 位置不對 US
-reset; echo DE > "$T/proc/gl-hw-info/country_code"; refused 系統回報不一致 US
-reset; echo other > "$T/root/factory-CN.bin"; refused 舊備份不同 US
-reset; stub='return 1'; refused 寫入失敗 US; grep -q 不要重開機 "$T/out" || fail 寫入失敗提示
-reset; stub=:; refused 讀回不符 US; grep -q 不要重開機 "$T/out" || fail 讀回不符提示
-echo "全部通過"
+reset; run US || fail "dry run"; untouched "dry run"
+reset; run US --write || fail "write"
+[ "$(cmp -l "$T/orig" "$T/mtd2" | awk '{printf "%s ", $1}')" = "16521 16522 " ] || fail "only those two bytes change"
+[ "$(dd if="$T/mtd2" bs=1 skip=16520 count=2 2>/dev/null)" = US ] || fail "written code"
+cmp -s "$T/orig" "$T/root/factory-CN.bin" || fail "backup"
+! run DE --write || fail "second change before reboot"
+reset; run CN --write || fail "same code"; untouched "same code"
+reset; refused "lowercase" us
+reset; echo glinet,gl-mt3000 > "$T/sysinfo/board_name"; refused "wrong model" US
+reset; printf 'factory\0000x88\000' > "$dt"; refused "wrong offset" US
+reset; echo DE > "$T/proc/gl-hw-info/country_code"; refused "system disagrees" US
+reset; echo other > "$T/root/factory-CN.bin"; refused "different old backup" US
+reset; stub='return 1'; refused "write fails" US; grep -q 'DO NOT REBOOT' "$T/out" || fail "write failure hint"
+reset; stub=:; refused "read-back mismatch" US; grep -q 'DO NOT REBOOT' "$T/out" || fail "mismatch hint"
+echo "all tests passed"

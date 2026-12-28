@@ -40,7 +40,7 @@ sh /tmp/mg1300-region.sh US           # dry run, writes nothing
 sh /tmp/mg1300-region.sh US --write   # write; keep the power connected
 ```
 
-The script's messages are in Traditional Chinese. `reboot` only after you see `SUCCESS`, then check with `cat /proc/gl-hw-info/country_code`. If `ERROR` appears after writing has started, do not reboot; run the restore command shown in the message. An `ERROR` before that means nothing was changed.
+`reboot` only after you see `SUCCESS`, then check with `cat /proc/gl-hw-info/country_code`. If `ERROR` appears after writing has started, do not reboot; run the restore command shown in the message. An `ERROR` before that means nothing was changed.
 
 Changing the region does not change the Wi-Fi country code. Set it separately, to a value that is legal where you use the router:
 

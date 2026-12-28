@@ -1,44 +1,45 @@
 #!/bin/sh
-# 改 GL-MG1300 的區碼：factory 分割區 0x4088 的兩個字母。在路由器上用 root 執行。
-#   sh mg1300-region.sh US           試跑，不寫入
-#   sh mg1300-region.sh US --write   備份後寫入，再讀回比對
+# Change the GL-MG1300 region code: two letters at offset 0x4088 of the factory
+# partition. Run as root on the router.
+#   sh mg1300-region.sh US           dry run, writes nothing
+#   sh mg1300-region.sh US --write   back up, write, then read back and compare
 set -eu
-export LC_ALL=C   # 否則有些系統的 [A-Z] 會連小寫一起收
+export LC_ALL=C   # otherwise some shells let [A-Z] match lowercase
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 new=${1:-}
-case $new in [A-Z][A-Z]) ;; *) die "用法：sh mg1300-region.sh US [--write]" ;; esac
+case $new in [A-Z][A-Z]) ;; *) die "usage: sh mg1300-region.sh US [--write]" ;; esac
 
-# 型號、分割區、韌體宣告的區碼位置，任一項對不上就停
-[ "$(cat /tmp/sysinfo/board_name)" = glinet,gl-mg1300 ] || die "這不是 GL-MG1300"
-grep -q '^mtd2: 00010000 00010000 "factory"$' /proc/mtd || die "factory 分割區跟預期不同"
+# Stop unless model, partition and the offset declared by the firmware all match
+[ "$(cat /tmp/sysinfo/board_name)" = glinet,gl-mg1300 ] || die "this is not a GL-MG1300"
+grep -q '^mtd2: 00010000 00010000 "factory"$' /proc/mtd || die "the factory partition is not what this script expects"
 pos=$(tr '\000' ' ' < /sys/firmware/devicetree/base/gl_hw/factory_data/country_code)
-[ "$pos" = "factory 0x4088 " ] || die "韌體宣告的區碼位置不是 0x4088"
+[ "$pos" = "factory 0x4088 " ] || die "the firmware does not declare the country code at 0x4088"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 dd if=/dev/mtd2 of="$tmp/old" bs=65536 2>/dev/null
-[ "$(wc -c < "$tmp/old")" -eq 65536 ] || die "factory 讀取不完整"
+[ "$(wc -c < "$tmp/old")" -eq 65536 ] || die "incomplete read of the factory partition"
 
-# 0x4088 = 16520。這裡讀到的要跟系統回報的一樣，才能確定位置沒錯
+# 0x4088 = 16520. It must match what the system reports, which confirms the offset
 old=$(dd if="$tmp/old" bs=1 skip=16520 count=2 2>/dev/null)
-[ "$old" = "$(cat /proc/gl-hw-info/country_code)" ] || die "快閃上的區碼跟系統回報的不同（改過還沒重開？）"
-[ "$old" != "$new" ] || { echo "已經是 ${new}，不用改"; exit 0; }
+[ "$old" = "$(cat /proc/gl-hw-info/country_code)" ] || die "flash and system disagree on the country code (changed but not rebooted?)"
+[ "$old" != "$new" ] || { echo "already $new, nothing to do"; exit 0; }
 
-# 新映像 = 前段 + 新區碼 + 後段，跟原本最多只能差兩個位元組
+# New image = head + new code + tail; at most two bytes may differ from the old one
 { head -c 16520 "$tmp/old"; printf %s "$new"; tail -c +16523 "$tmp/old"; } > "$tmp/new"
-[ "$(wc -c < "$tmp/new")" -eq 65536 ] || die "新映像大小不對"
-[ "$(cmp -l "$tmp/old" "$tmp/new" | wc -l)" -le 2 ] || die "改到了區碼以外的地方"
+[ "$(wc -c < "$tmp/new")" -eq 65536 ] || die "the new image has the wrong size"
+[ "$(cmp -l "$tmp/old" "$tmp/new" | wc -l)" -le 2 ] || die "something outside the country code changed"
 echo "0x4088: $old -> $new"
-[ "${2:-}" = --write ] || { echo "試跑完成，沒有寫入。確認後加上 --write"; exit 0; }
+[ "${2:-}" = --write ] || { echo "Dry run only, nothing written. Add --write to apply."; exit 0; }
 
 bak=/root/factory-$old.bin
 [ -e "$bak" ] || cp "$tmp/old" "$bak"
-cmp -s "$tmp/old" "$bak" || die "$bak 已存在且內容不同，先把它移走"
+cmp -s "$tmp/old" "$bak" || die "$bak already exists with different content, move it away first"
 sync
 
-restore="不要重開機。還原：mtd write $bak factory"
-mtd write "$tmp/new" factory || die "寫入失敗，$restore"
+restore="DO NOT REBOOT. Restore with: mtd write $bak factory"
+mtd write "$tmp/new" factory || die "write failed. $restore"
 dd if=/dev/mtd2 of="$tmp/check" bs=65536 2>/dev/null
-cmp -s "$tmp/new" "$tmp/check" || die "讀回內容不符，$restore"
-echo "SUCCESS：已寫入 $new 並讀回比對，可以 reboot 了"
+cmp -s "$tmp/new" "$tmp/check" || die "read-back mismatch. $restore"
+echo "SUCCESS: wrote $new and verified it by reading back. You can reboot now."
